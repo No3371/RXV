@@ -255,9 +255,7 @@ namespace RXV
             int operandCount = 0;
 
             foreach (var token in rpn)
-            {
-                Console.Write($"Token: {token,-30} | OperandCount before: {operandCount}");
-                
+            {                
                 switch (token.Type)
                 {
                     case TokenType.Number:
@@ -275,7 +273,6 @@ namespace RXV
                     case TokenType.Function:
                         // Functions consume Arity operands and produce one result
                         int arity = token.Arity;
-                        Console.Write($" (arity={arity})");
                         if (operandCount < arity)
                             throw new ExpressionCompileException(
                                 $"Invalid syntax: function '{token.StringValue}' requires {arity} argument(s), but only {operandCount} available");
