@@ -630,4 +630,39 @@ public class UnitTests
         // Too many commas
         Assert.Throws<ExpressionCompileException>(() => compiler.Compile("min(1, 2, 3)"));
     }
+
+    // Benchmark runners - remove [Fact(Skip)] to run benchmarks
+    [Fact()]
+    public void RunAllBenchmarks()
+    {
+        var summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<MaxFunctionBenchmark>();
+        Console.WriteLine(summary.ToString());
+        summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<PowFunctionBenchmark>();
+        Console.WriteLine(summary.ToString());
+        summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<ComplexExpressionBenchmark>();
+        Console.WriteLine(summary.ToString());
+        summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<ComplexExpressionWithRandomBenchmark>();
+        Console.WriteLine(summary.ToString());
+    }
+
+    [Fact(Skip = "Manual benchmark - remove Skip to run")]
+    public void RunMaxBenchmark()
+    {
+        var summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<MaxFunctionBenchmark>();
+        Console.WriteLine(summary.ToString());
+    }
+
+    [Fact(Skip = "Manual benchmark - remove Skip to run")]
+    public void RunPowBenchmark()
+    {
+        var summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<PowFunctionBenchmark>();
+        Console.WriteLine(summary.ToString());
+    }
+
+    [Fact(Skip = "Manual benchmark - remove Skip to run")]
+    public void RunComplexBenchmark()
+    {
+        var summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<ComplexExpressionBenchmark>();
+        Console.WriteLine(summary.ToString());
+    }
 }
