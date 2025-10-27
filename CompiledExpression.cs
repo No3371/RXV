@@ -57,6 +57,4 @@ namespace RXV
         /// </summary>
         public ExpressionConfig Config => _config;
     }
-
-    #endregion
 }

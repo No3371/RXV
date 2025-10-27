@@ -248,6 +248,4 @@ namespace RXV
             return callExpr;
         }
     }
-
-    #endregion
 }

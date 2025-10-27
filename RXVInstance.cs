@@ -170,6 +170,4 @@ namespace RXV
             return $"{config.ThrowOnVariableNotFound}|{config.MaxRecursionDepth}|{config.EnableConstantFolding}";
         }
     }
-
-    #endregion
 }

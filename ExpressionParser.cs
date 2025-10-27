@@ -161,6 +161,4 @@ namespace RXV
             return variables;
         }
     }
-
-    #endregion
 }

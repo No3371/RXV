@@ -8,6 +8,4 @@ namespace RXV
         public ExpressionEvaluationException(string message) : base(message) { }
         public ExpressionEvaluationException(string message, Exception innerException) : base(message, innerException) { }
     }
-
-    #endregion
 }

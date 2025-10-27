@@ -109,5 +109,4 @@ namespace RXV
             new Dictionary<string, string>(_expressions);
     }
 
-    #endregion
 }
