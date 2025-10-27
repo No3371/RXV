@@ -10,7 +10,7 @@ namespace RXV
     /// </summary>
     public sealed class RXVInstance
     {
-        private readonly VariableStorage _storage;
+        private readonly Storage _storage;
         private readonly ConcurrentDictionary<string, CompiledExpression> _compiledCache;
         private readonly ExpressionConfig _defaultConfig;
         private readonly NamedIdRegistry _registry;
@@ -26,7 +26,7 @@ namespace RXV
         {
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _defaultConfig = defaultConfig?.Clone() ?? new ExpressionConfig();
-            _storage = new VariableStorage();
+            _storage = new Storage();
             _compiledCache = new ConcurrentDictionary<string, CompiledExpression>();
         }
 

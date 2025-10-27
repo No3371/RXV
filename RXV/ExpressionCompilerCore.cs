@@ -35,12 +35,12 @@ namespace RXV
         private static readonly MethodInfo MathAtan2Method = typeof(Math).GetMethod("Atan2", new[] { typeof(double), typeof(double) })!;
         private static readonly MethodInfo MathClampMethod = typeof(Util).GetMethod("Clamp", new[] { typeof(double), typeof(double), typeof(double) })!;
 
-        private readonly VariableStorage _storage;
+        private readonly Storage _storage;
         private readonly ConcurrentDictionary<string, CompiledExpression> _compiledCache;
         private readonly NamedIdRegistry _registry;
 
         public ExpressionCompilerCore(
-            VariableStorage storage,
+            Storage storage,
             ConcurrentDictionary<string, CompiledExpression> compiledCache,
             NamedIdRegistry registry)
         {
