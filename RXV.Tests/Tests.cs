@@ -644,7 +644,7 @@ public class UnitTests
     }
 
     // Benchmark runners - remove [Fact(Skip)] to run benchmarks
-    [Fact()]
+    [Fact(Skip = "Manual benchmark - remove Skip to run")]
     public void RunAllBenchmarks()
     {
         var summary = BenchmarkDotNet.Running.BenchmarkRunner.Run<MaxFunctionBenchmark>();
