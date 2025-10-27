@@ -11,7 +11,7 @@ namespace RXV
     {
         private readonly ConcurrentDictionary<int, double> _variables;
         private readonly ConcurrentDictionary<int, Func<double>> _delegates;
-        private readonly ConcurrentDictionary<int, string> _expressions;
+        private readonly ConcurrentDictionary<int, CompiledExpression> _expressions;
         private readonly ConcurrentDictionary<int, (double value, ulong version)> _expressions_cache;
         private ulong _writeVersion;
 
@@ -19,7 +19,7 @@ namespace RXV
         {
             _variables = new ConcurrentDictionary<int, double>();
             _delegates = new ConcurrentDictionary<int, Func<double>>();
-            _expressions = new ConcurrentDictionary<int, string>();
+            _expressions = new ConcurrentDictionary<int, CompiledExpression>();
             _expressions_cache = new ConcurrentDictionary<int, (double, ulong)>();
             _writeVersion = 0;
         }
@@ -45,9 +45,9 @@ namespace RXV
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void SetExpression(int id, string expression)
+        public void SetExpression(int id, CompiledExpression compiledExpression)
         {
-            _expressions[id] = expression;
+            _expressions[id] = compiledExpression;
             _variables.TryRemove(id, out _);
             _delegates.TryRemove(id, out _);
             _expressions_cache.TryRemove(id, out _);
@@ -80,7 +80,7 @@ namespace RXV
         public bool TryGetDelegate(int id, out Func<double> func) => _delegates.TryGetValue(id, out func);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryGetExpression(int id, out string expression) => _expressions.TryGetValue(id, out expression);
+        public bool TryGetExpression(int id, out CompiledExpression expression) => _expressions.TryGetValue(id, out expression);
         
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetCachedExpressionValue(int id, out double value)
@@ -106,8 +106,8 @@ namespace RXV
         public IReadOnlyDictionary<int, Func<double>> GetDelegatesSnapshot() => 
             new Dictionary<int, Func<double>>(_delegates);
 
-        public IReadOnlyDictionary<int, string> GetExpressionsSnapshot() => 
-            new Dictionary<int, string>(_expressions);
+        public IReadOnlyDictionary<int, CompiledExpression> GetExpressionsSnapshot() => 
+            new Dictionary<int, CompiledExpression>(_expressions);
     }
 
 }

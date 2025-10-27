@@ -108,73 +108,62 @@ namespace RXV
 
         /// <summary>
         /// Sets an expression string. Thread-safe.
+        /// Compiles immediately and validates syntax.
         /// Invalidates cache for expressions depending on this expression.
         /// </summary>
-        public void SetExpression(string name, string expression)
+        public void SetExpression(string name, string expression, ExpressionConfig config = null)
         {
             ValidateVariableName(name);
             if (string.IsNullOrWhiteSpace(expression))
                 throw new ArgumentException("Expression cannot be null or empty", nameof(expression));
 
-            // Validate syntax before setting
-            try
-            {
-                var tokens = Tokenizer.Tokenize(expression);
-                ExpressionParser.ConvertToRPN(tokens);
-                if (tokens.Any(t => t.Type == TokenType.Variable && t.StringValue == name))
-                {
-                    throw new ExpressionCompileException($"Expression for '{name}' cannot reference itself");
-                }
-            }
-            catch (Exception ex)
-            {
-                throw new ExpressionCompileException($"Invalid expression for '{name}': {ex.Message}", ex);
-            }
-
             var id = _registry.GetOrRegister(name).Value;
-            SetExpression(id, expression);
+            SetExpression(id, expression, config);
         }
 
         /// <summary>
         /// Sets an expression string by RefId. Thread-safe.
+        /// Compiles immediately and validates syntax.
         /// Invalidates cache for expressions depending on this expression.
         /// More efficient than string-based API as it avoids registry lookup.
         /// </summary>
-        public void SetExpression(NamedIdRegistry.RefId id, string expression)
+        public void SetExpression(NamedIdRegistry.RefId id, string expression, ExpressionConfig config = null)
         {
             if (string.IsNullOrWhiteSpace(expression))
                 throw new ArgumentException("Expression cannot be null or empty", nameof(expression));
 
-            // Validate syntax - check for self-reference using the RefId's key
-            try
-            {
-                var tokens = Tokenizer.Tokenize(expression);
-                ExpressionParser.ConvertToRPN(tokens);
-                if (tokens.Any(t => t.Type == TokenType.Variable && t.StringValue == id.Key))
-                {
-                    throw new ExpressionCompileException($"Expression for '{id.Key}' cannot reference itself");
-                }
-            }
-            catch (Exception ex)
-            {
-                throw new ExpressionCompileException($"Invalid expression for '{id.Key}': {ex.Message}", ex);
-            }
-
-            SetExpression(id.Value, expression);
+            SetExpression(id.Value, expression, config);
         }
 
         /// <summary>
         /// Sets an expression string by int ID. Thread-safe.
+        /// Compiles immediately and validates syntax.
         /// Invalidates cache for expressions depending on this expression.
         /// Most efficient API - direct storage access without registry lookup.
-        /// Note: Self-reference validation is skipped in this overload for performance.
         /// </summary>
-        public void SetExpression(int id, string expression)
+        public void SetExpression(int id, string expression, ExpressionConfig config = null)
         {
             if (string.IsNullOrWhiteSpace(expression))
                 throw new ArgumentException("Expression cannot be null or empty", nameof(expression));
 
-            _storage.SetExpression(id, expression);
+            config = config ?? _defaultConfig;
+            
+            // Compile the expression immediately
+            var compiler = new ExpressionCompilerCore(_storage, _compiledCache, _registry);
+            var compilationStack = new HashSet<int> { id };
+            
+            CompiledExpression compiledExpression;
+            try
+            {
+                compiledExpression = compiler.Compile(expression, config, compilationStack);
+            }
+            catch (Exception ex)
+            {
+                throw new ExpressionCompileException($"Failed to compile expression: {ex.Message}", ex);
+            }
+            
+            // Store the compiled expression
+            _storage.SetExpression(id, compiledExpression);
             InvalidateDependentExpressions(id);
         }
 
@@ -234,8 +223,8 @@ namespace RXV
                 return cached;
 
             // Compile new
-            var compiler = new ExpressionCompilerCore(_storage, _compiledCache, config, _registry);
-            var compiled = compiler.Compile(expression, new HashSet<int>());
+            var compiler = new ExpressionCompilerCore(_storage, _compiledCache, _registry);
+            var compiled = compiler.Compile(expression, config, new HashSet<int>());
 
             _compiledCache.TryAdd(cacheKey, compiled);
             return compiled;
@@ -328,7 +317,7 @@ namespace RXV
 
         private static string GetConfigHash(ExpressionConfig config)
         {
-            return $"{config.ThrowOnVariableNotFound}|{config.MaxRecursionDepth}|{config.EnableConstantFolding}";
+            return $"{config.MaxRecursionDepth}|{config.EnableConstantFolding}|{config.DoNotCache}";
         }
     }
 }

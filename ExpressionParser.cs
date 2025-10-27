@@ -42,12 +42,66 @@ namespace RXV
                     case TokenType.Number:
                     case TokenType.Variable:
                         output.Add(token);
+                        // If we're inside a function call and haven't counted arguments yet, set to 1
+                        // Need to skip over grouping parens (marked as -1) to find the function's argCount
+                        var tempStack = new Stack<int>();
+                        while (argCountStack.Count > 0)
+                        {
+                            var count = argCountStack.Pop();
+                            tempStack.Push(count);
+                            if (count == 0)
+                            {
+                                // Found a function with no args counted yet, set to 1
+                                tempStack.Pop();
+                                tempStack.Push(1);
+                                break;
+                            }
+                            else if (count > 0)
+                            {
+                                // Already has arguments counted
+                                break;
+                            }
+                            // count == -1, continue searching
+                        }
+                        // Restore the stack
+                        while (tempStack.Count > 0)
+                        {
+                            argCountStack.Push(tempStack.Pop());
+                        }
                         break;
 
                     case TokenType.Function:
-                    case TokenType.UnaryOperator:
-                        // Unary operators and functions have highest precedence, push to stack
                         operatorStack.Push(token);
+                        break;
+                    
+                    case TokenType.UnaryOperator:
+                        operatorStack.Push(token);
+                        // If we're inside a function call and haven't counted arguments yet, set to 1
+                        // Need to skip over grouping parens (marked as -1) to find the function's argCount
+                        tempStack = new Stack<int>();
+                        while (argCountStack.Count > 0)
+                        {
+                            var count = argCountStack.Pop();
+                            tempStack.Push(count);
+                            if (count == 0)
+                            {
+                                // Found a function with no args counted yet, set to 1
+                                tempStack.Pop();
+                                tempStack.Push(1);
+                                break;
+                            }
+                            else if (count > 0)
+                            {
+                                // Already has arguments counted
+                                break;
+                            }
+                            // count == -1, continue searching
+                        }
+                        // Restore the stack
+                        while (tempStack.Count > 0)
+                        {
+                            argCountStack.Push(tempStack.Pop());
+                        }
                         break;
 
                     case TokenType.Operator:
@@ -64,9 +118,13 @@ namespace RXV
                         operatorStack.Push(token);
                         // Check if previous token was a function - if so, start counting args
                         if (i > 0 && tokens[i - 1].Type == TokenType.Function)
-                            argCountStack.Push(1); // Start with 1 arg (will increment on each comma)
+                        {
+                            argCountStack.Push(0); // Start with 0, will be set to 1 when we see first arg
+                        }
                         else
+                        {
                             argCountStack.Push(-1); // -1 means not a function call
+                        }
                         break;
 
                     case TokenType.Comma:
@@ -74,7 +132,8 @@ namespace RXV
                         // Pop operators until we hit left paren
                         while (operatorStack.Count > 0 && operatorStack.Peek().Type != TokenType.LeftParen)
                         {
-                            output.Add(operatorStack.Pop());
+                            var popped = operatorStack.Pop();
+                            output.Add(popped);
                         }
                         
                         if (operatorStack.Count == 0 || operatorStack.Peek().Type != TokenType.LeftParen)
@@ -105,24 +164,55 @@ namespace RXV
                             throw new ExpressionCompileException("Mismatched parentheses: missing '('");
 
                         // Handle function argument count
-                        int finalArgCount = 1; // Default to 1 arg
+                        int finalArgCount = 0;
+                        bool isFunctionCall = false;
                         if (argCountStack.Count > 0)
                         {
                             var count = argCountStack.Pop();
-                            if (count > 0) // This was a function call with args
+                            if (count >= 0) // This was a function call (count >= 0)
+                            {
                                 finalArgCount = count;
+                                isFunctionCall = true;
+                            }
                             // If count == -1, it was just parentheses (not a function)
-                            // If count == 0, function with no args (though this shouldn't happen with our logic)
                         }
 
                         // Pop functions and unary operators after closing paren
                         if (operatorStack.Count > 0)
                         {
-                            if (operatorStack.Peek().Type == TokenType.Function)
+                            if (operatorStack.Peek().Type == TokenType.Function && isFunctionCall)
                             {
                                 var func = operatorStack.Pop();
                                 // Update function with actual argument count
-                                output.Add(new Token(func.Type, func.StringValue, func.NumericValue, finalArgCount));
+                                var funcWithArity = new Token(func.Type, func.StringValue, func.NumericValue, finalArgCount);
+                                output.Add(funcWithArity);
+                                
+                                // If we're inside another function call and haven't counted arguments yet, set to 1
+                                // Need to skip over grouping parens (marked as -1) to find the parent function's argCount
+                                tempStack = new Stack<int>();
+                                while (argCountStack.Count > 0)
+                                {
+                                    var count = argCountStack.Pop();
+                                    tempStack.Push(count);
+                                    if (count == 0)
+                                    {
+                                        // Found a function with no args counted yet, set to 1
+                                        tempStack.Pop();
+                                        tempStack.Push(1);
+                                        break;
+                                    }
+                                    else if (count > 0)
+                                    {
+                                        // Already has arguments counted
+                                        break;
+                                    }
+                                    // count == -1, continue searching
+                                }
+                                // Restore the stack
+                                while (tempStack.Count > 0)
+                                {
+                                    argCountStack.Push(tempStack.Pop());
+                                }
                             }
                             else if (operatorStack.Peek().Type == TokenType.UnaryOperator)
                             {
@@ -139,6 +229,9 @@ namespace RXV
                 if (op.Type == TokenType.LeftParen)
                     throw new ExpressionCompileException("Mismatched parentheses: missing ')'");
                 output.Add(op);
+            }
+            foreach (var t in output)
+            {
             }
 
             ValidateRPN(output);
@@ -163,6 +256,8 @@ namespace RXV
 
             foreach (var token in rpn)
             {
+                Console.Write($"Token: {token,-30} | OperandCount before: {operandCount}");
+                
                 switch (token.Type)
                 {
                     case TokenType.Number:
@@ -180,6 +275,7 @@ namespace RXV
                     case TokenType.Function:
                         // Functions consume Arity operands and produce one result
                         int arity = token.Arity;
+                        Console.Write($" (arity={arity})");
                         if (operandCount < arity)
                             throw new ExpressionCompileException(
                                 $"Invalid syntax: function '{token.StringValue}' requires {arity} argument(s), but only {operandCount} available");
@@ -194,7 +290,6 @@ namespace RXV
                         break;
                 }
             }
-
             if (operandCount != 1)
                 throw new ExpressionCompileException("Invalid syntax: expression must evaluate to a single value");
         }

@@ -37,22 +37,19 @@ namespace RXV
 
         private readonly VariableStorage _storage;
         private readonly ConcurrentDictionary<string, CompiledExpression> _compiledCache;
-        private readonly ExpressionConfig _config;
         private readonly NamedIdRegistry _registry;
 
         public ExpressionCompilerCore(
             VariableStorage storage,
             ConcurrentDictionary<string, CompiledExpression> compiledCache,
-            ExpressionConfig config,
             NamedIdRegistry registry)
         {
             _storage = storage;
             _compiledCache = compiledCache;
-            _config = config;
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         }
 
-        public CompiledExpression Compile(string expression, HashSet<int> compilationStack)
+        public CompiledExpression Compile(string expression, ExpressionConfig config, HashSet<int> compilationStack)
         {
             var tokens = Tokenizer.Tokenize(expression);
             var rpn = ExpressionParser.ConvertToRPN(tokens);
@@ -77,17 +74,18 @@ namespace RXV
             }
 
             // Build expression tree
-            var expressionTree = BuildExpressionTree(rpn, compilationStack);
+            var expressionTree = BuildExpressionTree(rpn, config, compilationStack);
 
             // Compile to delegate
             var lambda = Expression.Lambda<Func<double>>(expressionTree);
             var compiled = lambda.Compile();
 
-            return new CompiledExpression(compiled, expression, _config, dependencies);
+            return new CompiledExpression(compiled, expression, config, dependencies);
         }
 
         private Expression BuildExpressionTree(
             List<Token> rpn,
+            ExpressionConfig config,
             HashSet<int> compilationStack)
         {
             var stack = new Stack<Expression>();
@@ -101,7 +99,7 @@ namespace RXV
                         break;
 
                     case TokenType.Variable:
-                        stack.Push(BuildVariableExpression(token.StringValue, compilationStack));
+                        stack.Push(BuildVariableExpression(token.StringValue, config, compilationStack));
                         break;
 
                     case TokenType.Operator:
@@ -132,6 +130,7 @@ namespace RXV
 
         private Expression BuildVariableExpression(
             string name,
+            ExpressionConfig config,
             HashSet<int> compilationStack)
         {
             // Map string name to int ID
@@ -142,11 +141,12 @@ namespace RXV
                 Expression.Constant(this),
                 typeof(ExpressionCompilerCore).GetMethod(nameof(ResolveVariableRuntime),
                     BindingFlags.Instance | BindingFlags.NonPublic),
-                Expression.Constant(id));
+                Expression.Constant(id),
+                Expression.Constant(config));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private double ResolveVariableRuntime(int id)
+        private double ResolveVariableRuntime(int id, ExpressionConfig config)
         {
             // Priority: variables > delegates > expressions
             if (_storage.TryGetVariable(id, out double value))
@@ -164,38 +164,31 @@ namespace RXV
                 }
             }
 
-            if (_storage.TryGetExpression(id, out var exprString))
+            if (_storage.TryGetExpression(id, out var compiledExpr))
             {
-                if (_storage.TryGetCachedExpressionValue(id, out double cachedValue))
+                // Check cache only if DoNotCache is false
+                if (!compiledExpr.Config.DoNotCache && _storage.TryGetCachedExpressionValue(id, out double cachedValue))
                     return cachedValue;
-                    
-                var cacheKey = $"expr_{id}";
-                var compiled = _compiledCache.GetOrAdd(cacheKey, _ => 
-                {
-                    var stack = new HashSet<int> { id };
-                    return Compile(exprString, stack);
-                });
                 
-                double evaluatedValue = compiled.Evaluate();
-                _storage.CacheExpressionValue(id, evaluatedValue);
+                double evaluatedValue = compiledExpr.Evaluate();
+                
+                // Cache the result only if DoNotCache is false
+                if (!compiledExpr.Config.DoNotCache)
+                    _storage.CacheExpressionValue(id, evaluatedValue);
+                    
                 return evaluatedValue;
             }
 
             // Variable not found - check default values by getting the name back from registry
-            // Note: This is a fallback path, less efficient but needed for compatibility
             if (_registry.TryGetName(id, out string name) && 
-                _config.DefaultValues.TryGetValue(name, out double defaultValue))
+                config.DefaultValues.TryGetValue(name, out double defaultValue))
             {
                 return defaultValue;
             }
 
-            if (_config.ThrowOnVariableNotFound)
-            {
-                var varName = _registry.TryGetName(id, out var n) ? $"'{n}' (ID: {id})" : $"with ID '{id}'";
-                throw new ExpressionEvaluationException($"Variable {varName} not found");
-            }
-
-            return 0.0;
+            // Always throw when variable not found and no default value
+            var varName = _registry.TryGetName(id, out var n) ? $"'{n}' (ID: {id})" : $"with ID '{id}'";
+            throw new ExpressionEvaluationException($"Variable {varName} not found");
         }
 
         private Expression BuildUnaryOperatorExpression(string op, Expression operand)
@@ -250,6 +243,8 @@ namespace RXV
         {
             switch (func.ToLowerInvariant())
             {
+                case "rand01": return MathRandomMethod;
+
                 // Single-argument functions
                 case "sqrt": return MathSqrtMethod;
                 case "abs": return MathAbsMethod;
@@ -286,6 +281,25 @@ namespace RXV
 
         private Expression BuildFunctionExpression(string func, Expression[] args)
         {
+            // Validate argument count for each function
+            var expectedArity = func.ToLowerInvariant() switch
+            {
+                "rand01" => 0,
+                "sqrt" or "abs" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" 
+                    or "sinh" or "cosh" or "tanh" or "log" or "log10" or "exp" 
+                    or "floor" or "ceil" or "round" or "sign" => 1,
+                "pow" or "step" or "min" or "max" or "atan2" => 2,
+                "clamp" => 3,
+                _ => -1
+            };
+            
+            if (expectedArity == -1)
+                throw new ExpressionCompileException($"Unknown function: {func}");
+                
+            if (args.Length != expectedArity)
+                throw new ExpressionCompileException(
+                    $"Function '{func}' expects {expectedArity} argument(s), but {args.Length} provided");
+            
             var method = GetMathMethod(func, args.Length);
             
             var callExpr = Expression.Call(method, args);

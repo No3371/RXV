@@ -1,5 +1,0 @@
----
-description: dotnet test related instructions
-alwaysApply: false
----
-Suppress warnings when running `dotnet test` to verify changes are working.

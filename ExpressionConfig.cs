@@ -6,12 +6,7 @@ namespace RXV
     public sealed class ExpressionConfig
     {
         /// <summary>
-        /// If true, throws exception when a variable is not found. If false, returns 0.0 or default value.
-        /// </summary>
-        public bool ThrowOnVariableNotFound { get; set; } = true;
-
-        /// <summary>
-        /// Default values for variables when not found and ThrowOnVariableNotFound is false.
+        /// Default values for variables when not found. If a variable is not found and has no default value, an exception is thrown.
         /// </summary>
         public IReadOnlyDictionary<string, double> DefaultValues { get; set; } = new Dictionary<string, double>();
 
@@ -25,14 +20,19 @@ namespace RXV
         /// </summary>
         public bool EnableConstantFolding { get; set; } = true;
 
+        /// <summary>
+        /// If true, skip reading and writing caches for this expression. Useful for expressions with side effects or random values.
+        /// </summary>
+        public bool DoNotCache { get; set; } = false;
+
         internal ExpressionConfig Clone()
         {
             return new ExpressionConfig
             {
-                ThrowOnVariableNotFound = ThrowOnVariableNotFound,
                 DefaultValues = DefaultValues,
                 MaxRecursionDepth = MaxRecursionDepth,
-                EnableConstantFolding = EnableConstantFolding
+                EnableConstantFolding = EnableConstantFolding,
+                DoNotCache = DoNotCache
             };
         }
     }

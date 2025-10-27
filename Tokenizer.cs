@@ -123,7 +123,8 @@ namespace RXV
                     bool isUnary = i == 0 || // At start
                                    tokens[i - 1].Type == TokenType.LeftParen ||     // After (
                                    tokens[i - 1].Type == TokenType.Operator ||      // After binary operator
-                                   tokens[i - 1].Type == TokenType.UnaryOperator;   // After unary operator (for --, +-, etc.)
+                                   tokens[i - 1].Type == TokenType.UnaryOperator || // After unary operator (for --, +-, etc.)
+                                   tokens[i - 1].Type == TokenType.Comma;           // After comma in function calls
 
                     if (isUnary)
                     {
