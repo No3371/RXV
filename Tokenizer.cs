@@ -15,25 +15,34 @@ namespace RXV
         Operator = 16,
         UnaryOperator,
         LeftParen,
-        RightParen
+        RightParen,
+        Comma
     }
 
-    internal record struct Token (TokenType Type, string StringValue, double NumericValue)
+    internal record struct Token (TokenType Type, string StringValue, double NumericValue, int Arity)
     {
-        public override string ToString() => $"{Type}: {StringValue}";
+        // Constructor overload with default Arity = 1
+        public Token(TokenType type, string stringValue, double numericValue) 
+            : this(type, stringValue, numericValue, 1)
+        {
+        }
+
+        public override string ToString() => Type == TokenType.Function 
+            ? $"{Type}: {StringValue}/{Arity}" 
+            : $"{Type}: {StringValue}";
     }
 
     internal static class Tokenizer
     {
         private static readonly Regex TokenRegex = new Regex(
-            @"(\d+\.?\d*(?:[eE][+-]?\d+)?)|([a-zA-Z_][a-zA-Z0-9_]*)|([+\-*/^()])|(\s+)",
+            @"(\d+\.?\d*(?:[eE][+-]?\d+)?)|([a-zA-Z_][a-zA-Z0-9_]*)|([+\-*/^(),])|(\s+)",
             RegexOptions.Compiled);
 
         private static readonly HashSet<string> FunctionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan",
+            "sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan", "atan2",
             "sinh", "cosh", "tanh", "log", "log10", "exp", "floor",
-            "ceil", "round", "sign", "min", "max", "rand01"
+            "ceil", "round", "sign", "min", "max", "pow", "clamp", "step", "rand01"
         };
 
         public static List<Token> Tokenize(string expression)
@@ -77,14 +86,17 @@ namespace RXV
                         StringValue = name
                     });
                 }
-                else if (match.Groups[3].Success) // Operator or parenthesis
+                else if (match.Groups[3].Success) // Operator, parenthesis, or comma
                 {
                     var op = match.Value;
                     tokens.Add(new Token
                     {
-                        Type = op == "(" ? TokenType.LeftParen :
-                               op == ")" ? TokenType.RightParen :
-                               TokenType.Operator,
+                        Type = op switch {
+                            "(" => TokenType.LeftParen,
+                            ")" => TokenType.RightParen,
+                            "," => TokenType.Comma,
+                            _ => TokenType.Operator
+                        },
                         StringValue = op
                     });
                 }

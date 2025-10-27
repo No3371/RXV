@@ -283,6 +283,14 @@ namespace RXV
         }
 
         [Fact]
+        public void StepFunction_ShouldWorkCorrectly()
+        {
+            var compiler = MakeRXV();
+            var expr = compiler.Compile("step(0.5, 0.6)");
+            Assert.Equal(0.0, expr.Evaluate());
+        }
+
+        [Fact]
         public void ComplexExpression_ShouldEvaluateCorrectly()
         {
             var compiler = MakeRXV();
@@ -290,10 +298,15 @@ namespace RXV
             compiler.SetVariable("ATK", 100);
             compiler.SetVariable("ATK_MOD", 0.5);
             compiler.SetVariable("CRIT_MULT", 2.0);
-            compiler.SetDelegate("IS_CRIT", () => 1.0); // Always crit for deterministic test
+            compiler.SetVariable("CRIT_CHANCE", 1.0);
+            compiler.SetExpression("CRIT_MOD", "step(CRIT_CHANCE, rand01())"); // Always crit for deterministic test
             
-            var expr = compiler.Compile("(BASE_DMG + ATK) * (1 + ATK_MOD) * (1 + IS_CRIT * (CRIT_MULT - 1))");
+            var expr = compiler.Compile("(BASE_DMG + ATK) * (1 + ATK_MOD) * (1 + CRIT_MOD * (CRIT_MULT - 1))");
             Assert.Equal(450.0, expr.Evaluate()); // (50+100) * 1.5 * 2 = 450
+
+            compiler.SetVariable("CRIT_CHANCE", 0.0);
+            expr = compiler.Compile("(BASE_DMG + ATK) * (1 + ATK_MOD) * (1 + CRIT_MOD * (CRIT_MULT - 1))");
+            Assert.Equal(300.0, expr.Evaluate()); // (50+100) * 1.5 * 1 = 300
         }
 
         [Fact]
@@ -491,6 +504,129 @@ namespace RXV
             
             // Unary minus then plus: -+3 = -(+3) = -3
             Assert.Equal(-3.0, compiler.Compile("-+3").Evaluate());
+        }
+
+        [Fact]
+        public void MinFunction_ShouldReturnSmaller()
+        {
+            var compiler = MakeRXV();
+            
+            Assert.Equal(2.0, compiler.Compile("min(2, 5)").Evaluate());
+            Assert.Equal(2.0, compiler.Compile("min(5, 2)").Evaluate());
+            Assert.Equal(-10.0, compiler.Compile("min(-10, -5)").Evaluate());
+            
+            compiler.SetVariable("a", 10);
+            compiler.SetVariable("b", 20);
+            Assert.Equal(10.0, compiler.Compile("min(a, b)").Evaluate());
+        }
+
+        [Fact]
+        public void MaxFunction_ShouldReturnLarger()
+        {
+            var compiler = MakeRXV();
+            
+            Assert.Equal(5.0, compiler.Compile("max(2, 5)").Evaluate());
+            Assert.Equal(5.0, compiler.Compile("max(5, 2)").Evaluate());
+            Assert.Equal(-5.0, compiler.Compile("max(-10, -5)").Evaluate());
+            
+            compiler.SetVariable("a", 10);
+            compiler.SetVariable("b", 20);
+            Assert.Equal(20.0, compiler.Compile("max(a, b)").Evaluate());
+        }
+
+        [Fact]
+        public void PowFunction_ShouldCalculateExponentiation()
+        {
+            var compiler = MakeRXV();
+            
+            Assert.Equal(8.0, compiler.Compile("pow(2, 3)").Evaluate());
+            Assert.Equal(16.0, compiler.Compile("pow(2, 4)").Evaluate());
+            Assert.Equal(0.5, compiler.Compile("pow(2, -1)").Evaluate());
+            Assert.Equal(4.0, compiler.Compile("pow(16, 0.5)").Evaluate());
+            
+            // pow() function should work same as ^ operator
+            Assert.Equal(compiler.Compile("2 ^ 3").Evaluate(), 
+                        compiler.Compile("pow(2, 3)").Evaluate());
+        }
+
+        [Fact]
+        public void Atan2Function_ShouldCalculateCorrectly()
+        {
+            var compiler = MakeRXV();
+            
+            Assert.Equal(Math.Atan2(1, 1), compiler.Compile("atan2(1, 1)").Evaluate(), 10);
+            Assert.Equal(Math.Atan2(0, 1), compiler.Compile("atan2(0, 1)").Evaluate(), 10);
+            Assert.Equal(Math.Atan2(1, 0), compiler.Compile("atan2(1, 0)").Evaluate(), 10);
+            Assert.Equal(Math.Atan2(-1, -1), compiler.Compile("atan2(-1, -1)").Evaluate(), 10);
+        }
+
+        [Fact]
+        public void ClampFunction_ShouldLimitValueToRange()
+        {
+            var compiler = MakeRXV();
+            
+            // Value within range
+            Assert.Equal(5.0, compiler.Compile("clamp(5, 0, 10)").Evaluate());
+            
+            // Value below min
+            Assert.Equal(0.0, compiler.Compile("clamp(-5, 0, 10)").Evaluate());
+            
+            // Value above max
+            Assert.Equal(10.0, compiler.Compile("clamp(15, 0, 10)").Evaluate());
+            
+            // Edge cases
+            Assert.Equal(0.0, compiler.Compile("clamp(0, 0, 10)").Evaluate());
+            Assert.Equal(10.0, compiler.Compile("clamp(10, 0, 10)").Evaluate());
+        }
+
+        [Fact]
+        public void MultiParameterFunctions_InComplexExpressions()
+        {
+            var compiler = MakeRXV();
+            compiler.SetVariable("x", 5);
+            compiler.SetVariable("y", 10);
+            compiler.SetVariable("z", 3);
+            
+            // Nested multi-param functions
+            Assert.Equal(10.0, compiler.Compile("max(x, min(y, 15))").Evaluate());
+            
+            // Mixed with binary operators
+            Assert.Equal(15.0, compiler.Compile("min(x, y) + max(x, y)").Evaluate());
+            
+            // Multiple multi-param functions
+            Assert.Equal(13.0, compiler.Compile("max(x, y) + z").Evaluate());
+            
+            // Complex expression with clamp
+            Assert.Equal(8.0, compiler.Compile("clamp(x + y, 0, 8)").Evaluate());
+        }
+
+        [Fact]
+        public void MultiParameterFunctions_WithNestedCalls()
+        {
+            var compiler = MakeRXV();
+            
+            // Nested min/max
+            Assert.Equal(5.0, compiler.Compile("min(max(2, 5), max(8, 10))").Evaluate());
+            
+            // Clamp with computed bounds
+            Assert.Equal(7.0, compiler.Compile("clamp(10, min(5, 7), max(5, 7))").Evaluate());
+            
+            // Complex nesting
+            Assert.Equal(4.0, compiler.Compile("pow(2, min(3, max(2, 1)))").Evaluate());
+        }
+
+        [Fact]
+        public void MultiParameterFunctions_ErrorHandling()
+        {
+            var compiler = MakeRXV();
+            
+            // Missing arguments
+            Assert.Throws<ExpressionCompileException>(() => compiler.Compile("min(5)"));
+            Assert.Throws<ExpressionCompileException>(() => compiler.Compile("max()"));
+            Assert.Throws<ExpressionCompileException>(() => compiler.Compile("clamp(5, 0)"));
+            
+            // Too many commas
+            Assert.Throws<ExpressionCompileException>(() => compiler.Compile("min(1, 2, 3)"));
         }
     }
 

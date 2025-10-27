@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace RXV
 {
+
     internal sealed class ExpressionCompilerCore
     {
         // Cached MethodInfo objects to avoid repeated reflection during compilation
@@ -27,7 +28,12 @@ namespace RXV
         private static readonly MethodInfo MathCeilingMethod = typeof(Math).GetMethod("Ceiling", new[] { typeof(double) })!;
         private static readonly MethodInfo MathRoundMethod = typeof(Math).GetMethod("Round", new[] { typeof(double) })!;
         private static readonly MethodInfo MathSignMethod = typeof(Math).GetMethod("Sign", new[] { typeof(double) })!;
-        private static readonly MethodInfo MathRandomMethod = typeof(Random).GetMethod("NextDouble")!;
+        private static readonly MethodInfo MathRandomMethod = typeof(Util).GetMethod("Rand01")!;
+        private static readonly MethodInfo MathStepMethod = typeof(Util).GetMethod("Step", new[] { typeof(double), typeof(double) })!;
+        private static readonly MethodInfo MathMinMethod = typeof(Math).GetMethod("Min", new[] { typeof(double), typeof(double) })!;
+        private static readonly MethodInfo MathMaxMethod = typeof(Math).GetMethod("Max", new[] { typeof(double), typeof(double) })!;
+        private static readonly MethodInfo MathAtan2Method = typeof(Math).GetMethod("Atan2", new[] { typeof(double), typeof(double) })!;
+        private static readonly MethodInfo MathClampMethod = typeof(Util).GetMethod("Clamp", new[] { typeof(double), typeof(double), typeof(double) })!;
 
         private readonly VariableStorage _storage;
         private readonly ConcurrentDictionary<string, CompiledExpression> _compiledCache;
@@ -110,8 +116,13 @@ namespace RXV
                         break;
 
                     case TokenType.Function:
-                        var arg = stack.Pop();
-                        stack.Push(BuildFunctionExpression(token.StringValue, arg));
+                        // Pop arguments based on arity
+                        var args = new Expression[token.Arity];
+                        for (int j = token.Arity - 1; j >= 0; j--)
+                        {
+                            args[j] = stack.Pop();
+                        }
+                        stack.Push(BuildFunctionExpression(token.StringValue, args));
                         break;
                 }
             }
@@ -235,10 +246,11 @@ namespace RXV
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static MethodInfo GetMathMethod(string func)
+        private static MethodInfo GetMathMethod(string func, int arity)
         {
             switch (func.ToLowerInvariant())
             {
+                // Single-argument functions
                 case "sqrt": return MathSqrtMethod;
                 case "abs": return MathAbsMethod;
                 case "sin": return MathSinMethod;
@@ -257,15 +269,26 @@ namespace RXV
                 case "ceil": return MathCeilingMethod;
                 case "round": return MathRoundMethod;
                 case "sign": return MathSignMethod;
-                case "rand01": return MathRandomMethod;
+                
+                // Two-argument functions
+                case "pow": return MathPowMethod;
+                case "step": return MathStepMethod;
+                case "min": return MathMinMethod;
+                case "max": return MathMaxMethod;
+                case "atan2": return MathAtan2Method;
+                
+                // Three-argument functions
+                case "clamp": return MathClampMethod;
+                
                 default: throw new ExpressionCompileException($"Unknown function: {func}");
             }
         }
 
-        private Expression BuildFunctionExpression(string func, Expression arg)
+        private Expression BuildFunctionExpression(string func, Expression[] args)
         {
-            var method = GetMathMethod(func);
-            var callExpr = Expression.Call(method, arg);
+            var method = GetMathMethod(func, args.Length);
+            
+            var callExpr = Expression.Call(method, args);
             
             // Math.Sign returns int, but we need double
             if (func.ToLowerInvariant() == "sign")
