@@ -631,6 +631,18 @@ public class UnitTests
         Assert.Throws<ExpressionCompileException>(() => compiler.Compile("min(1, 2, 3)"));
     }
 
+    [Fact]
+    public void ExprRand01_ShouldBeDifferent()
+    {
+        var rxv = MakeRXV();
+        rxv.SetExpression("rand", "rand01()", new ExpressionConfig { DoNotCache = true });
+        var expr = rxv.Compile("rand");
+        var value1 = expr.Evaluate();
+        var value2 = expr.Evaluate();
+        Console.WriteLine($"value1: {value1}, value2: {value2}");
+        Assert.NotEqual(value1, value2);
+    }
+
     // Benchmark runners - remove [Fact(Skip)] to run benchmarks
     [Fact()]
     public void RunAllBenchmarks()

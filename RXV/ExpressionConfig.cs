@@ -21,7 +21,9 @@ namespace RXV
         public bool EnableConstantFolding { get; set; } = true;
 
         /// <summary>
-        /// If true, skip reading and writing caches for this expression. Useful for expressions with side effects or random values.
+        /// If true, skip reading and writing caches for this expression.
+        /// Useful for expressions with side effects or random values.
+        /// Noted that caching is an optimization at RXVInstance level, calling Evaluate() directly never uses the cache.
         /// </summary>
         public bool DoNotCache { get; set; } = false;
 
