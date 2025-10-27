@@ -11,18 +11,18 @@ namespace RXV
         private readonly Func<double> _compiledDelegate;
         private readonly string _originalExpression;
         private readonly ExpressionConfig _config;
-        private readonly HashSet<string> _dependencies;
+        private readonly HashSet<int> _dependencies;
 
         internal CompiledExpression(
             Func<double> compiledDelegate,
             string originalExpression,
             ExpressionConfig config,
-            HashSet<string> dependencies)
+            HashSet<int> dependencies)
         {
             _compiledDelegate = compiledDelegate ?? throw new ArgumentNullException(nameof(compiledDelegate));
             _originalExpression = originalExpression ?? throw new ArgumentNullException(nameof(originalExpression));
             _config = config ?? throw new ArgumentNullException(nameof(config));
-            _dependencies = dependencies ?? new HashSet<string>();
+            _dependencies = dependencies ?? new HashSet<int>();
         }
 
         /// <summary>
@@ -48,9 +48,9 @@ namespace RXV
         public string OriginalExpression => _originalExpression;
 
         /// <summary>
-        /// Gets the set of variable names this expression depends on.
+        /// Gets the set of variable IDs this expression depends on.
         /// </summary>
-        public IReadOnlySet<string> Dependencies => _dependencies;
+        public IReadOnlySet<int> Dependencies => _dependencies;
 
         /// <summary>
         /// Gets the configuration used for this expression.

@@ -32,29 +32,40 @@ namespace RXV
         private readonly VariableStorage _storage;
         private readonly ConcurrentDictionary<string, CompiledExpression> _compiledCache;
         private readonly ExpressionConfig _config;
+        private readonly NamedIdRegistry _registry;
 
         public ExpressionCompilerCore(
             VariableStorage storage,
             ConcurrentDictionary<string, CompiledExpression> compiledCache,
-            ExpressionConfig config)
+            ExpressionConfig config,
+            NamedIdRegistry registry)
         {
             _storage = storage;
             _compiledCache = compiledCache;
             _config = config;
+            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         }
 
-        public CompiledExpression Compile(string expression, HashSet<string> compilationStack)
+        public CompiledExpression Compile(string expression, HashSet<int> compilationStack)
         {
             var tokens = Tokenizer.Tokenize(expression);
             var rpn = ExpressionParser.ConvertToRPN(tokens);
-            var dependencies = ExpressionParser.ExtractDependencies(tokens);
-
-            // Detect circular dependencies
-            foreach (var dep in dependencies)
+            
+            // Extract string dependencies and convert to int IDs
+            var stringDependencies = ExpressionParser.ExtractDependencies(tokens);
+            var dependencies = new HashSet<int>();
+            
+            foreach (var depName in stringDependencies)
             {
-                if (compilationStack.Contains(dep))
+                var depId = _registry.GetOrRegister(depName).Value;
+                dependencies.Add(depId);
+                
+                // Detect circular dependencies
+                if (compilationStack.Contains(depId))
                 {
-                    var cycle = string.Join(" -> ", compilationStack) + " -> " + dep;
+                    var cycleNames = compilationStack.Select(id => 
+                        _registry.TryGetName(id, out var name) ? name : $"ID:{id}");
+                    var cycle = string.Join(" -> ", cycleNames) + " -> " + depName;
                     throw new ExpressionCompileException($"Circular dependency detected: {cycle}");
                 }
             }
@@ -71,7 +82,7 @@ namespace RXV
 
         private Expression BuildExpressionTree(
             List<Token> rpn,
-            HashSet<string> compilationStack)
+            HashSet<int> compilationStack)
         {
             var stack = new Stack<Expression>();
 
@@ -110,24 +121,27 @@ namespace RXV
 
         private Expression BuildVariableExpression(
             string name,
-            HashSet<string> compilationStack)
+            HashSet<int> compilationStack)
         {
-            // Create runtime lookup closure
+            // Map string name to int ID
+            var id = _registry.GetOrRegister(name).Value;
+            
+            // Create runtime lookup closure using int ID
             return Expression.Call(
                 Expression.Constant(this),
                 typeof(ExpressionCompilerCore).GetMethod(nameof(ResolveVariableRuntime),
                     BindingFlags.Instance | BindingFlags.NonPublic),
-                Expression.Constant(name));
+                Expression.Constant(id));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private double ResolveVariableRuntime(string name)
+        private double ResolveVariableRuntime(int id)
         {
             // Priority: variables > delegates > expressions
-            if (_storage.TryGetVariable(name, out double value))
+            if (_storage.TryGetVariable(id, out double value))
                 return value;
 
-            if (_storage.TryGetDelegate(name, out var func))
+            if (_storage.TryGetDelegate(id, out var func))
             {
                 try
                 {
@@ -135,26 +149,40 @@ namespace RXV
                 }
                 catch (Exception ex)
                 {
-                    throw new ExpressionEvaluationException($"Error executing delegate '{name}': {ex.Message}", ex);
+                    throw new ExpressionEvaluationException($"Error executing delegate with ID '{id}': {ex.Message}", ex);
                 }
             }
 
-            if (_storage.TryGetExpression(name, out var exprString))
+            if (_storage.TryGetExpression(id, out var exprString))
             {
-                if (_storage.TryGetCachedExpressionValue(name, out double cachedValue))
+                if (_storage.TryGetCachedExpressionValue(id, out double cachedValue))
                     return cachedValue;
-                var compiled = _compiledCache.GetOrAdd(name, _ => Compile(exprString, new HashSet<string> { name }));
+                    
+                var cacheKey = $"expr_{id}";
+                var compiled = _compiledCache.GetOrAdd(cacheKey, _ => 
+                {
+                    var stack = new HashSet<int> { id };
+                    return Compile(exprString, stack);
+                });
+                
                 double evaluatedValue = compiled.Evaluate();
-                _storage.CacheExpressionValue(name, evaluatedValue);
+                _storage.CacheExpressionValue(id, evaluatedValue);
                 return evaluatedValue;
             }
 
-            // Variable not found - check default values
-            if (_config.DefaultValues.TryGetValue(name, out double defaultValue))
+            // Variable not found - check default values by getting the name back from registry
+            // Note: This is a fallback path, less efficient but needed for compatibility
+            if (_registry.TryGetName(id, out string name) && 
+                _config.DefaultValues.TryGetValue(name, out double defaultValue))
+            {
                 return defaultValue;
+            }
 
             if (_config.ThrowOnVariableNotFound)
-                throw new ExpressionEvaluationException($"Variable '{name}' not found");
+            {
+                var varName = _registry.TryGetName(id, out var n) ? $"'{n}' (ID: {id})" : $"with ID '{id}'";
+                throw new ExpressionEvaluationException($"Variable {varName} not found");
+            }
 
             return 0.0;
         }
