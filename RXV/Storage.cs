@@ -78,10 +78,10 @@ namespace RXV
         public bool TryGetVariable(int id, out double value) => _variables.TryGetValue(id, out value);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryGetDelegate(int id, out DelegateFunction func) => _delegates.TryGetValue(id, out func);
+        public bool TryGetDelegate(int id, out DelegateFunction? func) => _delegates.TryGetValue(id, out func);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryGetExpression(int id, out CompiledExpression expression) => _expressions.TryGetValue(id, out expression);
+        public bool TryGetExpression(int id, out CompiledExpression? expression) => _expressions.TryGetValue(id, out expression);
         
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetCachedExpressionValue(int id, out double value)

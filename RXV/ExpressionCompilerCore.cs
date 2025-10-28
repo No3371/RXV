@@ -140,7 +140,7 @@ namespace RXV
             return Expression.Call(
                 Expression.Constant(this),
                 typeof(ExpressionCompilerCore).GetMethod(nameof(ResolveVariableRuntime),
-                    BindingFlags.Instance | BindingFlags.NonPublic),
+                    BindingFlags.Instance | BindingFlags.NonPublic)!,
                 Expression.Constant(id),
                 Expression.Constant(config));
         }
@@ -156,7 +156,7 @@ namespace RXV
             {
                 try
                 {
-                    return func();
+                    return func!();
                 }
                 catch (Exception ex)
                 {
@@ -167,7 +167,7 @@ namespace RXV
             if (_storage.TryGetExpression(id, out var compiledExpr))
             {
                 // Check cache only if DoNotCache is false
-                if (!compiledExpr.Config.DoNotCache && _storage.TryGetCachedExpressionValue(id, out double cachedValue))
+                if (!compiledExpr!.Config.DoNotCache && _storage.TryGetCachedExpressionValue(id, out double cachedValue))
                     return cachedValue;
                 
                 double evaluatedValue = compiledExpr.Evaluate();
@@ -181,7 +181,7 @@ namespace RXV
 
             // Variable not found - check default values by getting the name back from registry
             if (_registry.TryGetName(id, out string name) && 
-                config.DefaultValues.TryGetValue(name, out double defaultValue))
+                config.DefaultValues != null && config.DefaultValues.TryGetValue(name, out double defaultValue))
             {
                 return defaultValue;
             }
@@ -227,7 +227,7 @@ namespace RXV
                             Expression.Block(
                                 Expression.Throw(
                                     Expression.New(
-                                        typeof(ExpressionEvaluationException).GetConstructor(new[] { typeof(string) }),
+                                        typeof(ExpressionEvaluationException).GetConstructor(new[] { typeof(string) })!,
                                         Expression.Constant("Division by zero"))),
                                 Expression.Constant(0.0)),
                             Expression.Divide(left, rightVar)));

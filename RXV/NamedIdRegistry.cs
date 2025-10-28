@@ -35,6 +35,7 @@ public partial class NamedIdRegistry
         }
     }
 
+    // This is slow.
     public bool TryGetName(int id, out string name)
     {
         foreach (var kvp in registered)
