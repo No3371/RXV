@@ -12,20 +12,14 @@ namespace RXV
     {
         private readonly Storage _storage;
         private readonly ConcurrentDictionary<string, CompiledExpression> _compiledCache;
-        private readonly ExpressionConfig _defaultConfig;
         private readonly NamedIdRegistry _registry;
         private static readonly Regex VariableNameRegex = new Regex(
             @"^[a-zA-Z_][a-zA-Z0-9_]*$",
             RegexOptions.Compiled);
 
-        public RXVInstance(NamedIdRegistry registry) : this(registry, new ExpressionConfig())
-        {
-        }
-
-        public RXVInstance(NamedIdRegistry registry, ExpressionConfig defaultConfig)
+        public RXVInstance(NamedIdRegistry registry)
         {
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
-            _defaultConfig = defaultConfig?.Clone() ?? new ExpressionConfig();
             _storage = new Storage();
             _compiledCache = new ConcurrentDictionary<string, CompiledExpression>();
         }
@@ -71,7 +65,7 @@ namespace RXV
         /// Sets a delegate function. Thread-safe.
         /// Invalidates cache for expressions depending on this delegate.
         /// </summary>
-        public void SetDelegate(string name, Func<double> function)
+        public void SetDelegate(string name, DelegateFunction function)
         {
             ValidateVariableName(name);
             if (function == null)
@@ -86,7 +80,7 @@ namespace RXV
         /// Invalidates cache for expressions depending on this delegate.
         /// More efficient than string-based API as it avoids registry lookup.
         /// </summary>
-        public void SetDelegate(NamedIdRegistry.RefId id, Func<double> function)
+        public void SetDelegate(NamedIdRegistry.RefId id, DelegateFunction function)
         {
             if (function == null)
                 throw new ArgumentNullException(nameof(function));
@@ -98,7 +92,7 @@ namespace RXV
         /// Invalidates cache for expressions depending on this delegate.
         /// Most efficient API - direct storage access without registry lookup.
         /// </summary>
-        public void SetDelegate(int id, Func<double> function)
+        public void SetDelegate(int id, DelegateFunction function)
         {
             if (function == null)
                 throw new ArgumentNullException(nameof(function));
@@ -111,7 +105,7 @@ namespace RXV
         /// Compiles immediately and validates syntax.
         /// Invalidates cache for expressions depending on this expression.
         /// </summary>
-        public void SetExpression(string name, string expression, ExpressionConfig config = null)
+        public void SetExpression(string name, string expression, ExpressionConfig? config = null)
         {
             ValidateVariableName(name);
             if (string.IsNullOrWhiteSpace(expression))
@@ -127,7 +121,7 @@ namespace RXV
         /// Invalidates cache for expressions depending on this expression.
         /// More efficient than string-based API as it avoids registry lookup.
         /// </summary>
-        public void SetExpression(NamedIdRegistry.RefId id, string expression, ExpressionConfig config = null)
+        public void SetExpression(NamedIdRegistry.RefId id, string expression, ExpressionConfig? config = null)
         {
             if (string.IsNullOrWhiteSpace(expression))
                 throw new ArgumentException("Expression cannot be null or empty", nameof(expression));
@@ -141,12 +135,10 @@ namespace RXV
         /// Invalidates cache for expressions depending on this expression.
         /// Most efficient API - direct storage access without registry lookup.
         /// </summary>
-        public void SetExpression(int id, string expression, ExpressionConfig config = null)
+        public void SetExpression(int id, string expression, ExpressionConfig? config = null)
         {
             if (string.IsNullOrWhiteSpace(expression))
                 throw new ArgumentException("Expression cannot be null or empty", nameof(expression));
-
-            config = config ?? _defaultConfig;
             
             // Compile the expression immediately
             var compiler = new ExpressionCompilerCore(_storage, _compiledCache, _registry);
@@ -155,7 +147,7 @@ namespace RXV
             CompiledExpression compiledExpression;
             try
             {
-                compiledExpression = compiler.Compile(expression, config, compilationStack);
+                compiledExpression = compiler.Compile(expression, config ?? new ExpressionConfig(), compilationStack);
             }
             catch (Exception ex)
             {
@@ -210,23 +202,19 @@ namespace RXV
         /// Compiles an expression to highly optimized IL code. Thread-safe.
         /// Uses caching for identical expressions.
         /// </summary>
-        public CompiledExpression Compile(string expression, ExpressionConfig config = null)
+        public CompiledExpression Compile(string expression, ExpressionConfig? config = null)
         {
             if (string.IsNullOrWhiteSpace(expression))
                 throw new ArgumentException("Expression cannot be null or empty", nameof(expression));
 
-            config = config ?? _defaultConfig;
-
-            // Check cache
-            var cacheKey = $"{expression}|{GetConfigHash(config)}";
-            if (_compiledCache.TryGetValue(cacheKey, out var cached))
+            if (_compiledCache.TryGetValue(expression, out var cached))
                 return cached;
 
             // Compile new
             var compiler = new ExpressionCompilerCore(_storage, _compiledCache, _registry);
-            var compiled = compiler.Compile(expression, config, new HashSet<int>());
+            var compiled = compiler.Compile(expression, config ?? new ExpressionConfig(), new HashSet<int>());
 
-            _compiledCache.TryAdd(cacheKey, compiled);
+            _compiledCache.TryAdd(expression, compiled);
             return compiled;
         }
 
@@ -313,11 +301,6 @@ namespace RXV
 
             foreach (var key in toRemove)
                 _compiledCache.TryRemove(key, out _);
-        }
-
-        private static string GetConfigHash(ExpressionConfig config)
-        {
-            return $"{config.MaxRecursionDepth}|{config.EnableConstantFolding}|{config.DoNotCache}";
         }
     }
 }

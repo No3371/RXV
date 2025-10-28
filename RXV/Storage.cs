@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace RXV
 {
+    public delegate double DelegateFunction();
     /// <summary>
     /// High-performance thread-safe storage for expression variables, delegates, and nested expressions.
     /// Uses int keys for internal storage with ConcurrentDictionary for lock-free reads and efficient writes.
@@ -10,7 +11,7 @@ namespace RXV
     internal sealed class Storage
     {
         private readonly ConcurrentDictionary<int, double> _variables;
-        private readonly ConcurrentDictionary<int, Func<double>> _delegates;
+        private readonly ConcurrentDictionary<int, DelegateFunction> _delegates;
         private readonly ConcurrentDictionary<int, CompiledExpression> _expressions;
         private readonly ConcurrentDictionary<int, (double value, ulong version)> _expressions_cache;
         private ulong _writeVersion;
@@ -18,7 +19,7 @@ namespace RXV
         public Storage()
         {
             _variables = new ConcurrentDictionary<int, double>();
-            _delegates = new ConcurrentDictionary<int, Func<double>>();
+            _delegates = new ConcurrentDictionary<int, DelegateFunction>();
             _expressions = new ConcurrentDictionary<int, CompiledExpression>();
             _expressions_cache = new ConcurrentDictionary<int, (double, ulong)>();
             _writeVersion = 0;
@@ -35,7 +36,7 @@ namespace RXV
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void SetDelegate(int id, Func<double> func)
+        public void SetDelegate(int id, DelegateFunction func)
         {
             _delegates[id] = func;
             _variables.TryRemove(id, out _);
@@ -77,7 +78,7 @@ namespace RXV
         public bool TryGetVariable(int id, out double value) => _variables.TryGetValue(id, out value);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryGetDelegate(int id, out Func<double> func) => _delegates.TryGetValue(id, out func);
+        public bool TryGetDelegate(int id, out DelegateFunction func) => _delegates.TryGetValue(id, out func);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetExpression(int id, out CompiledExpression expression) => _expressions.TryGetValue(id, out expression);
@@ -103,8 +104,8 @@ namespace RXV
         public IReadOnlyDictionary<int, double> GetVariablesSnapshot() => 
             new Dictionary<int, double>(_variables);
 
-        public IReadOnlyDictionary<int, Func<double>> GetDelegatesSnapshot() => 
-            new Dictionary<int, Func<double>>(_delegates);
+        public IReadOnlyDictionary<int, DelegateFunction> GetDelegatesSnapshot() => 
+            new Dictionary<int, DelegateFunction>(_delegates);
 
         public IReadOnlyDictionary<int, CompiledExpression> GetExpressionsSnapshot() => 
             new Dictionary<int, CompiledExpression>(_expressions);

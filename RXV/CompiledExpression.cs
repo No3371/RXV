@@ -21,7 +21,7 @@ namespace RXV
         {
             _compiledDelegate = compiledDelegate ?? throw new ArgumentNullException(nameof(compiledDelegate));
             _originalExpression = originalExpression ?? throw new ArgumentNullException(nameof(originalExpression));
-            _config = config ?? throw new ArgumentNullException(nameof(config));
+            _config = config;
             _dependencies = dependencies ?? new HashSet<int>();
         }
 

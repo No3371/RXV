@@ -9,7 +9,6 @@ public class UnitTests
 
     // Helper method to create a new RXVInstance with a fresh registry
     private static RXVInstance MakeRXV() => new RXVInstance(new NamedIdRegistry("test"));
-    private static RXVInstance CreateCompiler(ExpressionConfig config) => new RXVInstance(new NamedIdRegistry("test"), config);
 
     [Fact]
     public void BasicArithmeticOperations_ShouldEvaluateCorrectly()
@@ -99,8 +98,7 @@ public class UnitTests
     [Fact]
     public void DynamicVariableUpdates_ShouldReflectInEvaluation()
     {
-        var config = new ExpressionConfig { EnableConstantFolding = true };
-        var compiler = CreateCompiler(config);
+        var compiler = MakeRXV();
         compiler.SetVariable("x", 10);
         
         var expr = compiler.Compile("x * 2");
@@ -159,7 +157,7 @@ public class UnitTests
             }
         };
         
-        var compiler = CreateCompiler(config);
+        var compiler = MakeRXV();
         var expr = compiler.Compile("MISSING_VAR * 2", config);
         Assert.Equal(84.0, expr.Evaluate());
     }
@@ -180,7 +178,7 @@ public class UnitTests
         {
             DefaultValues = new Dictionary<string, double>()
         };
-        var compiler = CreateCompiler(config);
+        var compiler = MakeRXV();
         
         var expr = compiler.Compile("UNDEFINED_VAR + 10", config);
         Assert.Throws<ExpressionEvaluationException>(() => expr.Evaluate());
@@ -329,8 +327,8 @@ public class UnitTests
             DoNotCache = true
         };
         
-        var compiler = CreateCompiler(config);
-        var expr = compiler.Compile("2 + 3");
+        var compiler = MakeRXV();
+        var expr = compiler.Compile("2 + 3", config);
         
         Assert.Equal(50, expr.Config.MaxRecursionDepth);
         Assert.False(expr.Config.EnableConstantFolding);
@@ -632,13 +630,19 @@ public class UnitTests
     }
 
     [Fact]
-    public void ExprRand01_ShouldBeDifferent()
+    public void DoNotCache()
     {
         var rxv = MakeRXV();
-        rxv.SetExpression("rand", "rand01()", new ExpressionConfig { DoNotCache = true });
+        rxv.SetExpression("rand", "rand01()", new ExpressionConfig());
         var expr = rxv.Compile("rand");
         var value1 = expr.Evaluate();
         var value2 = expr.Evaluate();
+        Console.WriteLine($"value1: {value1}, value2: {value2}");
+        Assert.Equal(value1, value2);
+        
+        rxv.SetExpression("rand", "rand01()", new ExpressionConfig() { DoNotCache = true });
+        value1 = expr.Evaluate();
+        value2 = expr.Evaluate();
         Console.WriteLine($"value1: {value1}, value2: {value2}");
         Assert.NotEqual(value1, value2);
     }
